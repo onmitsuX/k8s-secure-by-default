@@ -1,0 +1,36 @@
+name: policy-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gatekeeper:
+    name: Admission tests on kind
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint YAML
+        run: |
+          pipx install yamllint
+          yamllint -c .yamllint.yml .
+
+      - name: Create kind cluster
+        run: kind create cluster --name policy-tests --wait 120s
+
+      - name: Install Gatekeeper
+        run: |
+          helm repo add gatekeeper https://open-policy-agent.github.io/gatekeeper/charts
+          helm install gatekeeper gatekeeper/gatekeeper \
+            --namespace gatekeeper-system --create-namespace \
+            --wait --timeout 5m
+
+      - name: Run policy tests
+        run: ./scripts/test-policies.sh

@@ -4,6 +4,7 @@ metadata:
   name: deny-privileged-containers
 spec:
   match:
+    excludedNamespaces: ["kube-system", "gatekeeper-system"]
     kinds:
       - apiGroups: [""]
         kinds: ["Pod"]

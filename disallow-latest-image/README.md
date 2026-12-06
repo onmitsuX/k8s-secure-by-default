@@ -1,18 +1,27 @@
-# 🔄 Disallow `:latest` Image Tag
+# Disallow the latest tag
 
-## Overview
+Rejects images tagged `:latest` and images with no tag at all, which pull latest anyway. Only the last path segment is checked for a tag, so a registry port like `registry.example.com:5000/app` still counts as untagged. Digest-pinned images (`app@sha256:...`) are allowed.
 
-This policy enforces image immutability by blocking containers using the `:latest` image tag. Deploying unversioned images leads to inconsistent builds, lack of traceability, and production instability.
+## Files
 
-## 📁 Files
+| File | Purpose |
+| --- | --- |
+| `template.yaml` | ConstraintTemplate with the Rego logic |
+| `constraint.yaml` | Constraint that enforces it on every namespace except `kube-system` and `gatekeeper-system` |
+| `tests/deny/latest-tag-pod.yaml` | Should be denied |
+| `tests/deny/untagged-image-pod.yaml` | Should be denied |
+| `tests/allow/versioned-image-pod.yaml` | Should be allowed |
 
-- `constrainttemplate.yaml`: Rego logic to detect `:latest` tags
-- `constraint.yaml`: Applies enforcement to all pods
-- `latest-image-pod.yaml`: Should be blocked
-- `versioned-image-pod.yaml`: Should be allowed
-
-## 🚀 Usage
+## Try it
 
 ```bash
-kubectl apply -f constrainttemplate.yaml
-kubectl apply -f constraint.yaml
+kubectl apply -f template.yaml
+kubectl apply -f constraint.yaml   # retry if the CRD isn't ready yet
+
+kubectl apply --dry-run=server -f tests/deny/latest-tag-pod.yaml    # rejected
+kubectl apply --dry-run=server -f tests/allow/versioned-image-pod.yaml  # admitted
+```
+
+To see existing workloads that would break, set `enforcementAction: dryrun` in `constraint.yaml` first and run `kubectl get k8sdisallowlatestimage -o yaml`.
+
+Note that the allow tests are written to pass every policy in this repo, so they also set non-root users, resource limits and pinned image tags.

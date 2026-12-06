@@ -2,6 +2,7 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: kube-bench
+  namespace: kube-system
 spec:
   template:
     spec:
@@ -9,7 +10,7 @@ spec:
       restartPolicy: Never
       containers:
         - name: kube-bench
-          image: aquasec/kube-bench:latest
+          image: aquasec/kube-bench:latest  # one-off audit job in kube-system, which the policies exclude
           command: ["kube-bench"]
           securityContext:
             privileged: true

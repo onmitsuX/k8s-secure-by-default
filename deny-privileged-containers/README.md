@@ -1,32 +1,27 @@
-# 🔐 Deny Privileged Containers (OPA Gatekeeper)
+# Deny privileged containers
 
-## Overview
+Rejects any Pod where a container, init container or ephemeral container sets `securityContext.privileged: true`. A privileged container can see host devices and load kernel modules, so a compromise there is a compromise of the node.
 
-This Gatekeeper policy enforces that no container in a Kubernetes Pod may run with `securityContext.privileged: true`. Privileged containers have elevated access to the host system, posing a serious security risk and violating best practices under CIS Benchmarks and NIST 800-190.
+## Files
 
----
+| File | Purpose |
+| --- | --- |
+| `template.yaml` | ConstraintTemplate with the Rego logic |
+| `constraint.yaml` | Constraint that enforces it on every namespace except `kube-system` and `gatekeeper-system` |
+| `tests/deny/privileged-init-container.yaml` | Should be denied |
+| `tests/deny/privileged-pod.yaml` | Should be denied |
+| `tests/allow/unprivileged-pod.yaml` | Should be allowed |
 
-## 🎯 Purpose
-
-Prevent escalation of privileges by ensuring workloads do not run with `privileged` mode enabled. This helps reduce the blast radius in the event of a compromise and enforces container isolation as part of your platform security baseline.
-
----
-
-## 📁 Files
-
-| File | Description |
-|------|-------------|
-| `constrainttemplate.yaml` | Rego policy logic to detect privileged containers |
-| `constraint.yaml` | Applies the policy to all Pods in the cluster |
-| `privileged-pod.yaml` | Example Pod that should be denied |
-| `README.md` | This documentation file |
-
----
-
-## 🚀 Usage
-
-### 1. Apply the Gatekeeper Template and Constraint
+## Try it
 
 ```bash
-kubectl apply -f constrainttemplate.yaml
-kubectl apply -f constraint.yaml
+kubectl apply -f template.yaml
+kubectl apply -f constraint.yaml   # retry if the CRD isn't ready yet
+
+kubectl apply --dry-run=server -f tests/deny/privileged-init-container.yaml    # rejected
+kubectl apply --dry-run=server -f tests/allow/unprivileged-pod.yaml  # admitted
+```
+
+To see existing workloads that would break, set `enforcementAction: dryrun` in `constraint.yaml` first and run `kubectl get k8sprivilegedcontainer -o yaml`.
+
+Note that the allow tests are written to pass every policy in this repo, so they also set non-root users, resource limits and pinned image tags.

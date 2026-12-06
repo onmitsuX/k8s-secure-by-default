@@ -1,0 +1,10 @@
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequireTLSService
+metadata:
+  name: enforce-tls-on-loadbalancer
+spec:
+  match:
+    excludedNamespaces: ["kube-system", "gatekeeper-system"]
+    kinds:
+      - apiGroups: [""]
+        kinds: ["Service"]

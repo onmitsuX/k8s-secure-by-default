@@ -1,0 +1,52 @@
+apiVersion: templates.gatekeeper.sh/v1beta1
+kind: ConstraintTemplate
+metadata:
+  name: k8srequirednonroot
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRequiredNonRoot
+  targets:
+    - target: admission.k8s.gatekeeper.sh
+      rego: |
+        # Check every place a container can hide, not just spec.containers.
+        containers[c] {
+          c := input.review.object.spec.containers[_]
+        }
+
+        containers[c] {
+          c := input.review.object.spec.initContainers[_]
+        }
+
+        containers[c] {
+          c := input.review.object.spec.ephemeralContainers[_]
+        }
+
+        # runAsNonRoot can be set on the container or inherited from the pod.
+        runs_as_non_root(c) {
+          object.get(c, ["securityContext", "runAsNonRoot"], null) == true
+        }
+
+        runs_as_non_root(c) {
+          object.get(c, ["securityContext", "runAsNonRoot"], null) == null
+          object.get(input.review.object.spec, ["securityContext", "runAsNonRoot"], false) == true
+        }
+
+        effective_uid(c) = uid {
+          pod_uid := object.get(input.review.object.spec, ["securityContext", "runAsUser"], -1)
+          uid := object.get(c, ["securityContext", "runAsUser"], pod_uid)
+        }
+
+        violation[{"msg": msg}] {
+          c := containers[_]
+          not runs_as_non_root(c)
+          msg := sprintf("Container '%v' must set runAsNonRoot: true (on the container or the pod)", [c.name])
+        }
+
+        # runAsNonRoot is only checked by the kubelet at start time, so block an explicit UID 0 here too.
+        violation[{"msg": msg}] {
+          c := containers[_]
+          effective_uid(c) == 0
+          msg := sprintf("Container '%v' runs as UID 0 (root), which is not allowed", [c.name])
+        }

@@ -4,6 +4,7 @@ metadata:
   name: disallow-latest-image
 spec:
   match:
+    excludedNamespaces: ["kube-system", "gatekeeper-system"]
     kinds:
       - apiGroups: [""]
         kinds: ["Pod"]

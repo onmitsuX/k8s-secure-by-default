@@ -1,108 +1,69 @@
-🔐 Kubernetes Secure-by-Default Policies
-========================================
+# k8s-secure-by-default
 
-This repository contains real-world Kubernetes admission control policies using [OPA Gatekeeper](https://open-policy-agent.github.io/gatekeeper/). Each folder includes a secure-by-default policy that aligns with best practices from:
+[![policy-tests](https://github.com/onmitsuX/k8s-secure-by-default/actions/workflows/policy-tests.yml/badge.svg)](https://github.com/onmitsuX/k8s-secure-by-default/actions/workflows/policy-tests.yml)
 
--   CIS Kubernetes Benchmarks
+OPA Gatekeeper admission policies that block common insecure workloads before they reach a cluster. I built these after hardening AKS clusters at a previous job, where we needed guardrails that worked for every team without hand-reviewing every manifest.
 
--   NIST 800-190
+Every policy ships with manifests that must be denied and manifests that must be allowed. CI spins up a kind cluster, installs Gatekeeper, applies all the policies and runs every test manifest through a server-side dry run, so a broken policy fails the build.
 
--   Zero Trust Principles
+## Policies
 
-All policies are tested on Minikube and designed to block insecure deployments before they reach production.
+| Policy | Blocks | Why |
+| --- | --- | --- |
+| [deny-privileged-containers](deny-privileged-containers/) | `privileged: true` in any container, init container or ephemeral container | A privileged container is effectively root on the node |
+| [require-non-root](require-non-root/) | Containers without `runAsNonRoot: true`, and anything running as UID 0 | Limits damage from a container breakout |
+| [require-resource-limits](require-resource-limits/) | Containers missing a CPU or memory limit | One runaway pod shouldn't starve the node |
+| [disallow-latest-image](disallow-latest-image/) | `:latest` tags and images with no tag at all | You can't tell what's running or roll back cleanly |
+| [enforce-tls-service](enforce-tls-service/) | LoadBalancer services without an ACM certificate annotation | Keeps internet-facing services on TLS |
 
-* * * * *
+All constraints skip `kube-system` and `gatekeeper-system` so cluster components keep working.
 
-🚀 Use Cases Covered
---------------------
+A few things I tightened after the first version:
 
-| Policy | Description |
-| 🛑 Deny Privileged Containers | Blocks containers with `securityContext.privileged: true` |
-| ✅ Enforce TLS on Services | Requires services to use HTTPS ports (e.g., 443) |
-| 🔐 Require Non-Root Users | Enforces `runAsNonRoot: true` in container securityContext |
-| 📋 Require Resource Limits | Enforces `resources.limits` for CPU and memory |
-| 🔄 Disallow Latest Image Tag | Blocks containers using the `:latest` image tag |
+- The container policies originally only checked `spec.containers`. A privileged init container walked straight past them, so they now check init and ephemeral containers too.
+- `disallow-latest-image` only caught a literal `:latest`. An image with no tag pulls latest as well, so that's blocked now. It also ignores registry ports, so `registry:5000/app` isn't mistaken for a tagged image.
+- `require-non-root` accepts `runAsNonRoot` set at the pod level, which is how most teams actually write it.
 
-* * * * *
-
-🗂 Folder Structure
--------------------
+## Layout
 
 ```
-.
-├── 01-deny-privileged-containers/
-├── 02-enforce-tls-service/
-├── 03-require-non-root-containers/
-├── 04-kube-bench/
-├── 05-require-resource-limits/
-├── 06-disallow-latest-tag/
-├── .github/
-│   └── workflows/
-│       └── gatekeeper-ci.yml
-└── README.md
+<policy>/
+  template.yaml        ConstraintTemplate with the Rego logic
+  constraint.yaml      Constraint that turns it on
+  tests/deny/*.yaml    must be rejected by this policy
+  tests/allow/*.yaml   must be admitted with every policy active
+scripts/test-policies.sh
+kube-bench/            CIS benchmark job for auditing a cluster
 ```
 
-Each folder contains:
+## Running the tests locally
 
--   `ConstraintTemplate` with Rego logic
+You need Docker, [kind](https://kind.sigs.k8s.io/), kubectl and Helm.
 
--   `Constraint` to apply enforcement
-
--   ✅ Compliant and ❌ violating test manifests
-
--   `README.md` with explanation and testing steps
-
-* * * * *
-
-🧪 How to Test Locally
-----------------------
-
-Apply the policies on any Kubernetes cluster (Minikube, Kind, EKS, AKS, etc):
-
-```
-kubectl apply -f constrainttemplate.yaml
-kubectl apply -f constraint.yaml
-kubectl apply -f test-pod.yaml  # Should fail or pass depending on policy
+```bash
+kind create cluster --name policy-tests
+helm repo add gatekeeper https://open-policy-agent.github.io/gatekeeper/charts
+helm install gatekeeper gatekeeper/gatekeeper -n gatekeeper-system --create-namespace --wait
+./scripts/test-policies.sh
 ```
 
-To test with [Conftest](https://www.conftest.dev/):
+The script prints PASS or FAIL for each manifest and exits non-zero if anything is off.
 
-```
-conftest test <manifest>.yaml
-```
+## Using a policy on a real cluster
 
-* * * * *
-
-🔍 Auditing with kube-bench
----------------------------
-
-The `04-kube-bench/` directory includes a Job manifest to run `[kube-bench](https://github.com/aquasecurity/kube-bench)` against the CIS Kubernetes Benchmark.
-
-```
-kubectl apply -f 04-kube-bench/kube-bench.yaml
+```bash
+kubectl apply -f require-non-root/template.yaml
+kubectl apply -f require-non-root/constraint.yaml
 ```
 
-View results with:
+On an existing cluster, start with `enforcementAction: dryrun` in the constraint spec and check `kubectl get k8srequirednonroot -o yaml` for violations before you switch to enforcing. Otherwise you find out which workloads break at the next deploy.
 
-```
-kubectl logs job/kube-bench
-```
+## Auditing with kube-bench
 
-* * * * *
+[kube-bench/](kube-bench/) runs Aqua's kube-bench as a one-off job against the CIS Kubernetes Benchmark. See its README for how to run it and read the results.
 
-✅ CI Integration
-----------------
+## References
 
-GitHub Actions is used to run policy compliance checks on all test manifests via `conftest`.
-
-CI Badge:
-
-![Gatekeeper CI](https://github.com/onmitsuX/k8s-secure-by-default/actions/workflows/gatekeeper-ci.yaml/badge.svg)
-
-
-* * * * *
-
-📬 Contributions
-----------------
-
-This project is actively maintained as a security engineering reference. PRs and suggestions are welcome.
+- [OPA Gatekeeper docs](https://open-policy-agent.github.io/gatekeeper/website/docs/)
+- [CIS Kubernetes Benchmark](https://www.cisecurity.org/benchmark/kubernetes)
+- [NIST SP 800-190, Application Container Security Guide](https://csrc.nist.gov/pubs/sp/800/190/final)

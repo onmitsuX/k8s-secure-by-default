@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: run-as-non-root-false
+spec:
+  containers:
+    - name: app
+      image: nginxinc/nginx-unprivileged:1.27
+      securityContext:
+        runAsNonRoot: false
+      resources:
+        limits:
+          cpu: 500m
+          memory: 256Mi

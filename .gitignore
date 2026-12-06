@@ -3,3 +3,6 @@
 .DS_Store
 __pycache__/
 .env
+
+# kube-bench output is environment specific; keep it out of git
+kube-bench-report*

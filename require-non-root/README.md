@@ -1,31 +1,29 @@
-# 🛡️ Enforce Non-Root Containers with Gatekeeper
+# Require non-root containers
 
-## Overview
+Rejects any Pod where a container doesn't run as non-root. `runAsNonRoot: true` can be set on the container or inherited from the pod's `securityContext`. It also blocks an explicit `runAsUser: 0`, since the kubelet only checks `runAsNonRoot` when the container starts and a manifest asking for UID 0 should fail at admission instead.
 
-This policy enforces that all containers in Kubernetes pods must run as **non-root users** by checking:
+## Files
 
-- `securityContext.runAsNonRoot: true` is explicitly set
-- `securityContext.runAsUser` is **not** UID `0` (root)
+| File | Purpose |
+| --- | --- |
+| `template.yaml` | ConstraintTemplate with the Rego logic |
+| `constraint.yaml` | Constraint that enforces it on every namespace except `kube-system` and `gatekeeper-system` |
+| `tests/deny/no-security-context.yaml` | Should be denied |
+| `tests/deny/run-as-non-root-false.yaml` | Should be denied |
+| `tests/deny/run-as-user-0.yaml` | Should be denied |
+| `tests/allow/non-root-pod.yaml` | Should be allowed |
+| `tests/allow/pod-level-non-root.yaml` | Should be allowed |
 
-This ensures that even if a container tries to bypass `runAsNonRoot`, it cannot run as UID 0. This aligns with hardening guidelines from [CIS Benchmarks](https://www.cisecurity.org/), [NIST 800-190](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf), and many enterprise compliance frameworks.
-
----
-
-## 📁 Files
-
-| File | Description |
-|------|-------------|
-| `non-root-template.yaml` | Gatekeeper `ConstraintTemplate` using Rego to block root containers |
-| `require-non-root.yaml` | Gatekeeper `Constraint` that applies the policy to all Pods |
-| `root-pod.yaml` | Test pod with `runAsNonRoot: false` — should be **denied** |
-| `non-root-pod.yaml` | Compliant pod with `runAsNonRoot: true` — should be **allowed** |
-
----
-
-## 🚀 Usage
-
-### 1. Apply the Template and Constraint
+## Try it
 
 ```bash
-kubectl apply -f non-root-template.yaml
-kubectl apply -f require-non-root.yaml
+kubectl apply -f template.yaml
+kubectl apply -f constraint.yaml   # retry if the CRD isn't ready yet
+
+kubectl apply --dry-run=server -f tests/deny/no-security-context.yaml    # rejected
+kubectl apply --dry-run=server -f tests/allow/non-root-pod.yaml  # admitted
+```
+
+To see existing workloads that would break, set `enforcementAction: dryrun` in `constraint.yaml` first and run `kubectl get k8srequirednonroot -o yaml`.
+
+Note that the allow tests are written to pass every policy in this repo, so they also set non-root users, resource limits and pinned image tags.

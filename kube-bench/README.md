@@ -1,14 +1,16 @@
-# kube-bench: CIS Benchmark Check for Kubernetes
+# kube-bench
 
-## Purpose
-Run kube-bench to check the current Kubernetes environment against the CIS Kubernetes Benchmark. This helps identify misconfigurations that may lead to privilege escalation, insecure components, or lack of proper auditing.
+Runs [kube-bench](https://github.com/aquasecurity/kube-bench) as a one-off Job to check a cluster against the CIS Kubernetes Benchmark.
 
-## Files
-- `kube-bench.yml`: Job definition to run kube-bench as a Kubernetes Job
-- `kube-bench-report.json`: Output report from the job (use `kubectl logs` or redirect)
+The job needs `hostPID` and a privileged container to read node configuration, so it would be blocked by the policies in this repo. That's why it runs in `kube-system`, which the constraints exclude.
 
-## How to Run
+## Run it
 
 ```bash
 kubectl apply -f kube-bench.yaml
-kubectl logs job/kube-bench -n kube-system > kube-bench-report.json
+kubectl wait --for=condition=complete job/kube-bench -n kube-system --timeout=180s
+kubectl logs job/kube-bench -n kube-system > kube-bench-report.txt
+kubectl delete -f kube-bench.yaml
+```
+
+The report is specific to your cluster, so it's gitignored. On managed clusters (AKS, EKS, GKE) most control plane checks report as not applicable because the provider runs the control plane. The worker node sections are the ones to read.
