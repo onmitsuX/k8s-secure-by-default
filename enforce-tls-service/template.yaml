@@ -13,5 +13,5 @@ spec:
         violation[{"msg": msg}] {
           input.review.object.spec.type == "LoadBalancer"
           not input.review.object.metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-ssl-cert"]
-          msg := sprintf("LoadBalancer service '%v' must set the aws-load-balancer-ssl-cert annotation", [input.review.object.metadata.name])
+          msg := sprintf("LoadBalancer service '%v' needs the aws-load-balancer-ssl-cert annotation", [input.review.object.metadata.name])
         }
