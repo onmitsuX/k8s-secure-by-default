@@ -10,6 +10,8 @@ spec:
   targets:
     - target: admission.k8s.gatekeeper.sh
       rego: |
+        package k8srequirednonroot
+
         # Check every place a container can hide, not just spec.containers.
         containers[c] {
           c := input.review.object.spec.containers[_]

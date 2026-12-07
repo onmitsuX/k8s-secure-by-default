@@ -47,7 +47,11 @@ done
 
 echo "== Installing constraints"
 for p in "${POLICIES[@]}"; do
-  retry kubectl apply -f "$p/constraint.yaml" >/dev/null
+  if ! retry kubectl apply -f "$p/constraint.yaml" >/dev/null 2>&1; then
+    echo "FAIL  constraint for $p never became available. Template status:"
+    kubectl get constrainttemplate -o jsonpath='{range .items[*]}{.metadata.name}{": "}{.status}{"\n"}{end}'
+    exit 1
+  fi
   echo "constraint/$(constraint_name "$p") applied"
 done
 

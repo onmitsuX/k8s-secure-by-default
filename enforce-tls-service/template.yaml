@@ -10,6 +10,8 @@ spec:
   targets:
     - target: admission.k8s.gatekeeper.sh
       rego: |
+        package k8srequiretlsservice
+
         violation[{"msg": msg}] {
           input.review.object.spec.type == "LoadBalancer"
           not input.review.object.metadata.annotations["service.beta.kubernetes.io/aws-load-balancer-ssl-cert"]
